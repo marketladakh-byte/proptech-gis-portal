@@ -1,0 +1,35 @@
+@import '@proptech/design-tokens/tokens.css';
+@import 'maplibre-gl/dist/maplibre-gl.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    font-family: var(
+      --pt-typography-font-family,
+      'Pretendard',
+      -apple-system,
+      'Apple SD Gothic Neo',
+      'Noto Sans KR',
+      sans-serif
+    );
+    color: var(--pt-colors-surface-text-primary, #0F172A);
+    background-color: var(--pt-colors-surface-canvas, #F1F5F9);
+    -webkit-font-smoothing: antialiased;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.touch-target {
+  min-width: var(--pt-layout-touch-target-min, 44px);
+  min-height: var(--pt-layout-touch-target-min, 44px);
+}

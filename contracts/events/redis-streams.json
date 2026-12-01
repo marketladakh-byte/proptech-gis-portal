@@ -1,0 +1,106 @@
+{
+  "version": "1.0.0",
+  "transport": "redis-streams",
+  "orderingKey": "unit_id",
+  "orderingKeyFormat": "{pnu}#{dong_ho}",
+  "streams": {
+    "listing.created": {
+      "description": "Emitted when a new B2B or C2C listing is registered and enters VERIFYING state.",
+      "orderingKey": "unit_id",
+      "producer": "listing-service",
+      "consumers": ["trust-verifier"],
+      "retryPolicy": {
+        "strategy": "exponential_backoff",
+        "maxRetries": 3,
+        "dlqStream": "listing.created.dlq"
+      },
+      "payloadSchema": {
+        "type": "object",
+        "required": ["event_id", "unit_id", "listing_id", "pnu", "dong_ho", "source_type", "deal_type", "deposit_krw", "occurred_at"],
+        "properties": {
+          "event_id": { "type": "string", "format": "uuid" },
+          "unit_id": { "type": "string", "description": "Partition/ordering key {pnu}#{dong_ho}" },
+          "listing_id": { "type": "string", "format": "uuid" },
+          "pnu": { "type": "string", "minLength": 19, "maxLength": 19 },
+          "dong_ho": { "type": "string" },
+          "source_type": { "type": "string", "enum": ["B2B_AGENT", "C2C_OWNER"] },
+          "deal_type": { "type": "string", "enum": ["SALE", "JEONSE", "MONTHLY"] },
+          "deposit_krw": { "type": "integer" },
+          "occurred_at": { "type": "string", "format": "date-time" }
+        }
+      }
+    },
+    "listing.verified": {
+      "description": "Emitted after registry and building-ledger verification computes safety_grade.",
+      "orderingKey": "unit_id",
+      "producer": "trust-verifier",
+      "consumers": ["listing-service", "search-indexer"],
+      "retryPolicy": {
+        "strategy": "exponential_backoff",
+        "maxRetries": 3,
+        "dlqStream": "listing.verified.dlq"
+      },
+      "payloadSchema": {
+        "type": "object",
+        "required": ["event_id", "unit_id", "listing_id", "safety_grade", "cache_hit", "verified_at"],
+        "properties": {
+          "event_id": { "type": "string", "format": "uuid" },
+          "unit_id": { "type": "string" },
+          "listing_id": { "type": "string", "format": "uuid" },
+          "safety_grade": { "type": "string", "enum": ["SAFE", "CAUTION", "DANGER"] },
+          "cache_hit": { "type": "boolean" },
+          "verified_at": { "type": "string", "format": "date-time" }
+        }
+      }
+    },
+    "listing.status_changed": {
+      "description": "Emitted when listing transitions to RESERVED, SOLD, or EXPIRED to trigger registry watch auto-unsubscribe check.",
+      "orderingKey": "unit_id",
+      "producer": "listing-service",
+      "consumers": ["registry-watch-manager"],
+      "retryPolicy": {
+        "strategy": "exponential_backoff",
+        "maxRetries": 5,
+        "dlqStream": "listing.status_changed.dlq"
+      },
+      "payloadSchema": {
+        "type": "object",
+        "required": ["event_id", "unit_id", "listing_id", "previous_status", "new_status", "occurred_at"],
+        "properties": {
+          "event_id": { "type": "string", "format": "uuid" },
+          "unit_id": { "type": "string" },
+          "listing_id": { "type": "string", "format": "uuid" },
+          "previous_status": { "type": "string", "enum": ["VERIFYING", "ACTIVE", "RESERVED"] },
+          "new_status": { "type": "string", "enum": ["ACTIVE", "RESERVED", "SOLD", "EXPIRED", "HIDDEN"] },
+          "occurred_at": { "type": "string", "format": "date-time" }
+        }
+      }
+    },
+    "registry.alert.critical": {
+      "description": "Emitted when a registry change webhook degrades safety_grade or detects seizure/trust.",
+      "orderingKey": "unit_id",
+      "producer": "trust-verifier",
+      "consumers": ["notification-service"],
+      "retryPolicy": {
+        "strategy": "immediate_burst",
+        "maxRetries": 3,
+        "windowSeconds": 60,
+        "dlqStream": "registry.alert.critical.dlq"
+      },
+      "payloadSchema": {
+        "type": "object",
+        "required": ["event_id", "unit_id", "pnu", "dong_ho", "change_type", "new_safety_grade", "affected_listing_ids", "occurred_at"],
+        "properties": {
+          "event_id": { "type": "string", "format": "uuid" },
+          "unit_id": { "type": "string" },
+          "pnu": { "type": "string" },
+          "dong_ho": { "type": "string" },
+          "change_type": { "type": "string" },
+          "new_safety_grade": { "type": "string", "enum": ["SAFE", "CAUTION", "DANGER"] },
+          "affected_listing_ids": { "type": "array", "items": { "type": "string", "format": "uuid" } },
+          "occurred_at": { "type": "string", "format": "date-time" }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,36 @@
+services:
+  # 1. Go Core API
+  - type: web
+    name: portal-core-api
+    runtime: docker
+    plan: free
+    region: singapore
+    rootDir: apps/core-api
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: 8080
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+
+  # 2. Python AI & GIS Pipeline
+  - type: web
+    name: portal-ai-gis-api
+    runtime: docker
+    plan: free
+    region: singapore
+    rootDir: apps/ai-gis-pipeline
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: 8000
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false

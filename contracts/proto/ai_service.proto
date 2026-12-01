@@ -1,0 +1,57 @@
+syntax = "proto3";
+package proptech.ai.v1;
+
+option go_package = "proptech/core-api/internal/proto/aiv1;aiv1";
+
+service AIService {
+  rpc ParseNaturalQuery (NLQueryRequest) returns (NLQueryResponse);
+  rpc EstimateAVM (AVMRequest) returns (AVMResponse);
+  rpc GenerateB2BCopy (B2BCopyRequest) returns (B2BCopyResponse);
+}
+
+message NLQueryRequest {
+  string query = 1;
+  int64 user_budget_krw = 2;
+}
+
+message NLQueryResponse {
+  string region = 1;
+  string deal_type = 2;
+  int64 max_deposit_krw = 3;
+  bool safety_only = 4;
+  double center_lat = 5;
+  double center_lng = 6;
+  string engine = 7;
+}
+
+message AVMRequest {
+  string region = 1;
+  double exclusive_area_sqm = 2;
+  int32 floor = 3;
+  int32 total_floors = 4;
+  int32 built_year = 5;
+  int64 official_price_krw = 6;
+  int64 recent_trade_krw = 7;
+}
+
+message AVMResponse {
+  int64 estimated_price_krw = 1;
+  int64 confidence_low_krw = 2;
+  int64 confidence_high_krw = 3;
+  int64 hug_max_deposit_krw = 4;
+  int64 price_per_pyeong_krw = 5;
+  string model_version = 6;
+}
+
+message B2BCopyRequest {
+  string title = 1;
+  repeated string features = 2;
+  string deal_type = 3;
+  double area_sqm = 4;
+  int64 deposit_krw = 5;
+}
+
+message B2BCopyResponse {
+  string copy = 1;
+  repeated string filtered_terms = 2;
+}

@@ -1,0 +1,14 @@
+{
+  "name": "@proptech/design-tokens",
+  "version": "1.2.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build-tokens.mjs"
+  },
+  "exports": {
+    "./tokens.css": "./tokens.css",
+    "./tokens.ts": "./tokens.ts",
+    "./tokens.json": "./tokens.json"
+  }
+}

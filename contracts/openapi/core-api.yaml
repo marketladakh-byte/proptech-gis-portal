@@ -1,0 +1,883 @@
+openapi: 3.1.0
+info:
+  title: PropTech GIS Portal Core API
+  version: 1.0.0
+  description: Go Core API (:8080) for spatial listing search, B2B/C2C listing management, 6-tier safety traffic light verification, registry change webhooks, spatial layers, and loan/fee calculations.
+servers:
+  - url: http://localhost:8080
+    description: Local Go Core API
+  - url: /api/v1/core
+    description: Nginx Reverse Proxy
+tags:
+  - name: System
+  - name: Listings
+  - name: Search
+  - name: Webhooks
+  - name: Layers
+  - name: Tools
+paths:
+  /health:
+    get:
+      tags: [System]
+      summary: Health check
+      operationId: getHealth
+      responses:
+        "200":
+          description: Service health status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+  /api/v1/listings/viewport:
+    get:
+      tags: [Listings]
+      summary: Query listings or region clusters within map viewport
+      operationId: getViewportListings
+      parameters:
+        - name: sw_lat
+          in: query
+          required: true
+          schema:
+            type: number
+            format: double
+        - name: sw_lng
+          in: query
+          required: true
+          schema:
+            type: number
+            format: double
+        - name: ne_lat
+          in: query
+          required: true
+          schema:
+            type: number
+            format: double
+        - name: ne_lng
+          in: query
+          required: true
+          schema:
+            type: number
+            format: double
+        - name: zoom
+          in: query
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 22
+        - name: deal_type
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/DealType"
+        - name: max_deposit
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+        - name: safety_only
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+        - name: region
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Region clusters (zoom <= 11) or individual listings (zoom >= 12)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ViewportResponse"
+        "400":
+          description: Invalid bounding box or parameters
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/listings/radius:
+    get:
+      tags: [Listings]
+      summary: Geodesic radius search ordered by distance ascending
+      operationId: getRadiusListings
+      parameters:
+        - name: lat
+          in: query
+          required: true
+          schema:
+            type: number
+            format: double
+        - name: lng
+          in: query
+          required: true
+          schema:
+            type: number
+            format: double
+        - name: radius_m
+          in: query
+          required: false
+          schema:
+            type: number
+            format: double
+            default: 500
+        - name: deal_type
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/DealType"
+        - name: safety_only
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+      responses:
+        "200":
+          description: Listings within geodesic radius
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RadiusResponse"
+        "400":
+          description: Invalid coordinates or radius
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/listings/{id}:
+    get:
+      tags: [Listings]
+      summary: Get full listing detail with safety report and recent real transactions
+      operationId: getListingById
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Full listing detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListingDetailResponse"
+        "404":
+          description: Listing not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/listings:
+    post:
+      tags: [Listings]
+      summary: Create B2B_AGENT or C2C_OWNER listing with deduplication and safety verification
+      operationId: createListing
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateListingRequest"
+      responses:
+        "201":
+          description: Listing created and verified
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateListingResponse"
+        "400":
+          description: Missing statutory fields or invalid payload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden for current role
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/listings/{id}/status:
+    patch:
+      tags: [Listings]
+      summary: Update listing lifecycle status and auto-unsubscribe registry watch if 0 active remain
+      operationId: updateListingStatus
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateListingStatusRequest"
+      responses:
+        "200":
+          description: Status updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UpdateListingStatusResponse"
+        "400":
+          description: Invalid status transition
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Listing not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/search/nl:
+    post:
+      tags: [Search]
+      summary: Hybrid natural language search proxied through Python AI parser and PostGIS spatial query
+      operationId: searchNaturalLanguage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NLSearchRequest"
+      responses:
+        "200":
+          description: Parsed criteria and matching listings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NLSearchResponse"
+        "400":
+          description: Empty or invalid query
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/webhooks/registry-change:
+    post:
+      tags: [Webhooks]
+      summary: Receive real-time court registry change event (HMAC-SHA256 + 5m replay window)
+      operationId: handleRegistryChangeWebhook
+      parameters:
+        - name: X-Registry-Signature
+          in: header
+          required: true
+          schema:
+            type: string
+        - name: X-Registry-Timestamp
+          in: header
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegistryChangeWebhookRequest"
+      responses:
+        "200":
+          description: Registry change processed and safety grades recalculated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RegistryAlertResult"
+        "401":
+          description: Invalid HMAC signature or expired timestamp
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/layers/{layer}:
+    get:
+      tags: [Layers]
+      summary: Fetch spatial overlay GeoJSON features for cadastral, price_h3, school_districts, or poi
+      operationId: getSpatialLayer
+      parameters:
+        - name: layer
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [cadastral, price_h3, school_districts, poi]
+        - name: sw_lat
+          in: query
+          required: false
+          schema:
+            type: number
+            format: double
+        - name: sw_lng
+          in: query
+          required: false
+          schema:
+            type: number
+            format: double
+        - name: ne_lat
+          in: query
+          required: false
+          schema:
+            type: number
+            format: double
+        - name: ne_lng
+          in: query
+          required: false
+          schema:
+            type: number
+            format: double
+      responses:
+        "200":
+          description: GeoJSON FeatureCollection
+          content:
+            application/geo+json:
+              schema:
+                $ref: "#/components/schemas/GeoJSONFeatureCollection"
+        "400":
+          description: Unsupported layer name
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/tools/loan-fee-calc:
+    post:
+      tags: [Tools]
+      summary: Calculate mortgage/jeonse loan limits, monthly payment, and statutory brokerage fee
+      operationId: calculateLoanAndFee
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoanFeeCalcRequest"
+      responses:
+        "200":
+          description: Loan and brokerage fee calculation result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoanFeeCalcResponse"
+        "400":
+          description: Invalid calculation input
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    DealType:
+      type: string
+      enum: [SALE, JEONSE, MONTHLY]
+    SafetyGrade:
+      type: string
+      enum: [SAFE, CAUTION, DANGER]
+    SourceType:
+      type: string
+      enum: [B2B_AGENT, C2C_OWNER]
+    ListingStatus:
+      type: string
+      enum: [VERIFYING, ACTIVE, RESERVED, SOLD, EXPIRED, HIDDEN]
+    HealthResponse:
+      type: object
+      required: [status, db, redis]
+      properties:
+        status:
+          type: string
+          example: ok
+        db:
+          type: string
+          example: up
+        redis:
+          type: string
+          example: up
+    ErrorResponse:
+      type: object
+      required: [error, message]
+      properties:
+        error:
+          type: string
+        message:
+          type: string
+    RegionCluster:
+      type: object
+      required: [sido, sigungu, eupmyeondong, listing_count, avg_deposit_krw, lat, lng]
+      properties:
+        sido:
+          type: string
+        sigungu:
+          type: string
+        eupmyeondong:
+          type: string
+        listing_count:
+          type: integer
+        avg_deposit_krw:
+          type: integer
+          format: int64
+        lat:
+          type: number
+          format: double
+        lng:
+          type: number
+          format: double
+    ListingSummary:
+      type: object
+      required:
+        - id
+        - unit_id
+        - pnu
+        - dong_ho
+        - building_name
+        - road_address
+        - eupmyeondong
+        - lat
+        - lng
+        - source_type
+        - deal_type
+        - deposit_krw
+        - monthly_rent_krw
+        - exclusive_area_sqm
+        - floor
+        - safety_grade
+        - status
+      properties:
+        id:
+          type: string
+          format: uuid
+        unit_id:
+          type: string
+          format: uuid
+        pnu:
+          type: string
+        dong_ho:
+          type: string
+        building_name:
+          type: string
+        road_address:
+          type: string
+        eupmyeondong:
+          type: string
+        lat:
+          type: number
+          format: double
+        lng:
+          type: number
+          format: double
+        source_type:
+          $ref: "#/components/schemas/SourceType"
+        deal_type:
+          $ref: "#/components/schemas/DealType"
+        deposit_krw:
+          type: integer
+          format: int64
+        monthly_rent_krw:
+          type: integer
+        exclusive_area_sqm:
+          type: number
+          format: double
+        floor:
+          type: integer
+        safety_grade:
+          $ref: "#/components/schemas/SafetyGrade"
+        status:
+          $ref: "#/components/schemas/ListingStatus"
+        title:
+          type: string
+        dist_m:
+          type: number
+          format: double
+    ViewportResponse:
+      type: object
+      required: [mode, total]
+      properties:
+        mode:
+          type: string
+          enum: [clusters, listings]
+        clusters:
+          type: array
+          items:
+            $ref: "#/components/schemas/RegionCluster"
+        listings:
+          type: array
+          items:
+            $ref: "#/components/schemas/ListingSummary"
+        total:
+          type: integer
+    RadiusResponse:
+      type: object
+      required: [total, center, radius_m, listings]
+      properties:
+        total:
+          type: integer
+        center:
+          type: object
+          required: [lat, lng]
+          properties:
+            lat:
+              type: number
+              format: double
+            lng:
+              type: number
+              format: double
+        radius_m:
+          type: number
+          format: double
+        listings:
+          type: array
+          items:
+            $ref: "#/components/schemas/ListingSummary"
+    SafetyReport:
+      type: object
+      required:
+        - id
+        - listing_id
+        - total_senior_debt_krw
+        - jeonse_ratio
+        - owner_matched
+        - has_seizure_or_trust
+        - is_illegal_building
+        - hug_eligible
+        - hug_max_deposit_krw
+        - safety_grade
+        - verified_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        listing_id:
+          type: string
+          format: uuid
+        total_senior_debt_krw:
+          type: integer
+          format: int64
+        jeonse_ratio:
+          type: number
+          format: double
+        owner_matched:
+          type: boolean
+        has_seizure_or_trust:
+          type: boolean
+        is_illegal_building:
+          type: boolean
+        hug_eligible:
+          type: boolean
+        hug_max_deposit_krw:
+          type: integer
+          format: int64
+        safety_grade:
+          $ref: "#/components/schemas/SafetyGrade"
+        summary_reason:
+          type: string
+        verified_at:
+          type: string
+          format: date-time
+    RealTransaction:
+      type: object
+      required: [id, pnu, deal_type, exclusive_area_sqm, price_krw, contract_date]
+      properties:
+        id:
+          type: integer
+          format: int64
+        pnu:
+          type: string
+        deal_type:
+          $ref: "#/components/schemas/DealType"
+        exclusive_area_sqm:
+          type: number
+          format: double
+        price_krw:
+          type: integer
+          format: int64
+        contract_date:
+          type: string
+          format: date
+    ListingDetailResponse:
+      type: object
+      required: [listing, safety_report, real_transactions]
+      properties:
+        listing:
+          $ref: "#/components/schemas/ListingSummary"
+        building:
+          type: object
+          properties:
+            name:
+              type: string
+            built_year:
+              type: integer
+            total_floors:
+              type: integer
+            official_price_krw:
+              type: integer
+              format: int64
+            avm_estimated_price_krw:
+              type: integer
+              format: int64
+        safety_report:
+          $ref: "#/components/schemas/SafetyReport"
+        real_transactions:
+          type: array
+          items:
+            $ref: "#/components/schemas/RealTransaction"
+    CreateListingRequest:
+      type: object
+      required:
+        - pnu
+        - dong_ho
+        - road_address
+        - source_type
+        - deal_type
+        - deposit_krw
+        - exclusive_area_sqm
+      properties:
+        pnu:
+          type: string
+          minLength: 19
+          maxLength: 19
+        dong_ho:
+          type: string
+        road_address:
+          type: string
+        building_name:
+          type: string
+        sido:
+          type: string
+        sigungu:
+          type: string
+        eupmyeondong:
+          type: string
+        lat:
+          type: number
+          format: double
+        lng:
+          type: number
+          format: double
+        source_type:
+          $ref: "#/components/schemas/SourceType"
+        deal_type:
+          $ref: "#/components/schemas/DealType"
+        deposit_krw:
+          type: integer
+          format: int64
+          minimum: 0
+        monthly_rent_krw:
+          type: integer
+          minimum: 0
+          default: 0
+        exclusive_area_sqm:
+          type: number
+          format: double
+          exclusiveMinimum: 0
+        floor:
+          type: integer
+        title:
+          type: string
+        description:
+          type: string
+        agency_license_no:
+          type: string
+        owner_name:
+          type: string
+    CreateListingResponse:
+      type: object
+      required: [id, unit_id, status, safety_grade, cache_hit, deduplication_group]
+      properties:
+        id:
+          type: string
+          format: uuid
+        unit_id:
+          type: string
+          format: uuid
+        status:
+          $ref: "#/components/schemas/ListingStatus"
+        safety_grade:
+          $ref: "#/components/schemas/SafetyGrade"
+        cache_hit:
+          type: boolean
+        deduplication_group:
+          type: string
+    UpdateListingStatusRequest:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ACTIVE, RESERVED, SOLD, EXPIRED]
+    UpdateListingStatusResponse:
+      type: object
+      required: [id, status, registry_unsubscribed]
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          $ref: "#/components/schemas/ListingStatus"
+        registry_unsubscribed:
+          type: boolean
+    NLSearchRequest:
+      type: object
+      required: [query]
+      properties:
+        query:
+          type: string
+          minLength: 1
+        user_budget_krw:
+          type: integer
+          format: int64
+    NLParsedQuery:
+      type: object
+      required: [region, deal_type, max_deposit_krw, safety_only, center_lat, center_lng, engine]
+      properties:
+        region:
+          type: string
+        deal_type:
+          type: string
+        max_deposit_krw:
+          type: integer
+          format: int64
+        safety_only:
+          type: boolean
+        center_lat:
+          type: number
+          format: double
+        center_lng:
+          type: number
+          format: double
+        engine:
+          type: string
+    NLSearchResponse:
+      type: object
+      required: [parsed, results]
+      properties:
+        parsed:
+          $ref: "#/components/schemas/NLParsedQuery"
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/ListingSummary"
+    RegistryChangeWebhookRequest:
+      type: object
+      required: [pnu, dong_ho, change_type, new_senior_debt_krw, has_seizure_or_trust]
+      properties:
+        pnu:
+          type: string
+        dong_ho:
+          type: string
+        change_type:
+          type: string
+          enum: [MORTGAGE_ADDED, SEIZURE_ADDED, TRUST_REGISTERED, OWNER_CHANGED, CLEARED]
+        new_senior_debt_krw:
+          type: integer
+          format: int64
+        has_seizure_or_trust:
+          type: boolean
+    RegistryAlertResult:
+      type: object
+      required: [unit_id, updated_listings, new_safety_grade, alert_emitted]
+      properties:
+        unit_id:
+          type: string
+          format: uuid
+        updated_listings:
+          type: integer
+        new_safety_grade:
+          $ref: "#/components/schemas/SafetyGrade"
+        alert_emitted:
+          type: boolean
+    GeoJSONFeatureCollection:
+      type: object
+      required: [type, features]
+      properties:
+        type:
+          type: string
+          enum: [FeatureCollection]
+        features:
+          type: array
+          items:
+            type: object
+            required: [type, geometry, properties]
+            properties:
+              type:
+                type: string
+                enum: [Feature]
+              geometry:
+                type: object
+              properties:
+                type: object
+    LoanFeeCalcRequest:
+      type: object
+      required: [deal_type, deposit_krw, equity_krw, annual_rate_pct, term_years]
+      properties:
+        deal_type:
+          $ref: "#/components/schemas/DealType"
+        deposit_krw:
+          type: integer
+          format: int64
+          minimum: 0
+        monthly_rent_krw:
+          type: integer
+          minimum: 0
+          default: 0
+        equity_krw:
+          type: integer
+          format: int64
+          minimum: 0
+        annual_rate_pct:
+          type: number
+          format: double
+          minimum: 0
+        term_years:
+          type: integer
+          minimum: 1
+          maximum: 50
+    LoanFeeCalcResponse:
+      type: object
+      required:
+        - required_loan_krw
+        - ltv_pct
+        - monthly_payment_krw
+        - monthly_interest_krw
+        - brokerage_fee_krw
+        - brokerage_rate_pct
+      properties:
+        required_loan_krw:
+          type: integer
+          format: int64
+        ltv_pct:
+          type: number
+          format: double
+        monthly_payment_krw:
+          type: integer
+          format: int64
+        monthly_interest_krw:
+          type: integer
+          format: int64
+        brokerage_fee_krw:
+          type: integer
+          format: int64
+        brokerage_rate_pct:
+          type: number
+          format: double

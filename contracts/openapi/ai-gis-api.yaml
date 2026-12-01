@@ -1,0 +1,226 @@
+openapi: 3.1.0
+info:
+  title: PropTech GIS Portal AI & GIS Pipeline API
+  version: 1.0.0
+  description: Python FastAPI (:8000) for natural language search parsing, self-hosted AVM valuation, and B2B compliant copywriting.
+servers:
+  - url: http://localhost:8000
+    description: Local Python AI/GIS API
+  - url: /api/v1/ai
+    description: Nginx Reverse Proxy
+tags:
+  - name: System
+  - name: AI
+paths:
+  /health:
+    get:
+      tags: [System]
+      summary: Health check
+      operationId: getAiHealth
+      responses:
+        "200":
+          description: Service health status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+  /api/v1/ai/nl-parse:
+    post:
+      tags: [AI]
+      summary: Parse Korean natural language real estate query into structured spatial filters
+      operationId: parseNaturalLanguageQuery
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NLParseRequest"
+      responses:
+        "200":
+          description: Parsed query filters
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NLParseResponse"
+        "400":
+          description: Invalid query input
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/ai/avm/estimate:
+    post:
+      tags: [AI]
+      summary: Estimate property market value, confidence bounds, and HUG deposit limit
+      operationId: estimateAVM
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AVMEstimateRequest"
+      responses:
+        "200":
+          description: AVM valuation result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AVMEstimateResponse"
+        "400":
+          description: Invalid property features
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/ai/b2b/copy:
+    post:
+      tags: [AI]
+      summary: Generate compliant B2B listing copy with prohibited exaggerated terms filtered
+      operationId: generateB2BCopy
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/B2BCopyRequest"
+      responses:
+        "200":
+          description: Compliant marketing copy and filtered prohibited terms
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/B2BCopyResponse"
+        "400":
+          description: Invalid copy request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+components:
+  schemas:
+    HealthResponse:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          example: ok
+    ErrorResponse:
+      type: object
+      required: [detail]
+      properties:
+        detail:
+          type: string
+    NLParseRequest:
+      type: object
+      required: [query]
+      properties:
+        query:
+          type: string
+          minLength: 1
+        user_budget_krw:
+          type: integer
+          format: int64
+          default: 0
+    NLParseResponse:
+      type: object
+      required: [region, deal_type, max_deposit_krw, safety_only, center_lat, center_lng, engine]
+      properties:
+        region:
+          type: string
+        deal_type:
+          type: string
+          enum: [SALE, JEONSE, MONTHLY, ""]
+        max_deposit_krw:
+          type: integer
+          format: int64
+        safety_only:
+          type: boolean
+        center_lat:
+          type: number
+          format: double
+        center_lng:
+          type: number
+          format: double
+        engine:
+          type: string
+    AVMEstimateRequest:
+      type: object
+      required: [region, exclusive_area_sqm, floor, total_floors, built_year, official_price_krw, recent_trade_krw]
+      properties:
+        region:
+          type: string
+        exclusive_area_sqm:
+          type: number
+          format: double
+          exclusiveMinimum: 0
+        floor:
+          type: integer
+        total_floors:
+          type: integer
+        built_year:
+          type: integer
+        official_price_krw:
+          type: integer
+          format: int64
+        recent_trade_krw:
+          type: integer
+          format: int64
+    AVMEstimateResponse:
+      type: object
+      required:
+        - estimated_price_krw
+        - confidence_low_krw
+        - confidence_high_krw
+        - hug_max_deposit_krw
+        - price_per_pyeong_krw
+        - model_version
+      properties:
+        estimated_price_krw:
+          type: integer
+          format: int64
+        confidence_low_krw:
+          type: integer
+          format: int64
+        confidence_high_krw:
+          type: integer
+          format: int64
+        hug_max_deposit_krw:
+          type: integer
+          format: int64
+        price_per_pyeong_krw:
+          type: integer
+          format: int64
+        model_version:
+          type: string
+    B2BCopyRequest:
+      type: object
+      required: [title, features, deal_type, area_sqm, deposit_krw]
+      properties:
+        title:
+          type: string
+        features:
+          type: array
+          items:
+            type: string
+        deal_type:
+          type: string
+          enum: [SALE, JEONSE, MONTHLY]
+        area_sqm:
+          type: number
+          format: double
+          exclusiveMinimum: 0
+        deposit_krw:
+          type: integer
+          format: int64
+          minimum: 0
+    B2BCopyResponse:
+      type: object
+      required: [copy, filtered_terms]
+      properties:
+        copy:
+          type: string
+        filtered_terms:
+          type: array
+          items:
+            type: string

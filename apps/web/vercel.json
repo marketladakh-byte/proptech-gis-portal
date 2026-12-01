@@ -1,0 +1,15 @@
+{
+  "framework": "nextjs",
+  "buildCommand": "pnpm build",
+  "outputDirectory": ".next",
+  "rewrites": [
+    {
+      "source": "/api/v1/ai/:path*",
+      "destination": "https://ai-gis-pipeline.onrender.com/api/v1/ai/:path*"
+    },
+    {
+      "source": "/api/v1/:path*",
+      "destination": "https://core-api.onrender.com/api/v1/:path*"
+    }
+  ]
+}
